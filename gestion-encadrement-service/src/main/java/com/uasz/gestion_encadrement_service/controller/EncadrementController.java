@@ -1,12 +1,15 @@
 package com.uasz.gestion_encadrement_service.controller;
 
-import com.uasz.gestion_encadrement_service.dto.*;
+import com.uasz.gestion_encadrement_service.dto.AffectationSecondaireRequest;
+import com.uasz.gestion_encadrement_service.dto.EncadrementResponse;
+import com.uasz.gestion_encadrement_service.exception.BadRequestException;
 import com.uasz.gestion_encadrement_service.service.EncadrementService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/encadrements")
@@ -17,8 +20,9 @@ public class EncadrementController {
 
     private String token(String authorizationHeader) {
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
-            return "";
+            throw new BadRequestException("Token JWT manquant ou invalide");
         }
+
         return authorizationHeader.substring(7);
     }
 
@@ -42,26 +46,6 @@ public class EncadrementController {
                 request,
                 token(authorizationHeader)
         );
-    }
-
-    // ✅ AJOUTER UN SUIVI : titre + commentaire + avancement
-    @PostMapping("/{id}/suivis")
-    public SuiviResponse ajouterSuivi(
-            @PathVariable Long id,
-            @Valid @RequestBody SuiviRequest request,
-            @RequestHeader("Authorization") String authorizationHeader
-    ) {
-        return encadrementService.ajouterSuivi(
-                id,
-                request,
-                token(authorizationHeader)
-        );
-    }
-
-    // ✅ LISTER LES SUIVIS D’UN ENCADREMENT
-    @GetMapping("/{id}/suivis")
-    public List<SuiviResponse> listerSuivis(@PathVariable Long id) {
-        return encadrementService.listerSuivis(id);
     }
 
     @GetMapping
@@ -111,14 +95,18 @@ public class EncadrementController {
         return encadrementService.suspendre(id);
     }
 
-    @DeleteMapping("/{id}")
-    public Map<String, String> supprimer(@PathVariable Long id) {
-        encadrementService.supprimer(id);
-        return Map.of("message", "Encadrement supprimé avec succès");
-    }
-
     @PutMapping("/{id}/reprendre")
     public EncadrementResponse reprendre(@PathVariable Long id) {
         return encadrementService.reprendre(id);
+    }
+
+    @DeleteMapping("/{id}")
+    public Map<String, String> supprimer(@PathVariable Long id) {
+        encadrementService.supprimer(id);
+
+        return Map.of(
+                "message",
+                "Encadrement supprimé avec succès"
+        );
     }
 }

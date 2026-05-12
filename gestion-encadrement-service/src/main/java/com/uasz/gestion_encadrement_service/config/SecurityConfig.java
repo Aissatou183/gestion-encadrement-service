@@ -2,12 +2,13 @@ package com.uasz.gestion_encadrement_service.config;
 
 import com.uasz.gestion_encadrement_service.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.annotation.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.web.*;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 
@@ -50,37 +51,41 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 .authorizeHttpRequests(auth -> auth
+
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // ADMIN
-                        .requestMatchers(HttpMethod.POST, "/api/encadrements/auto-principal/*")
+                        // ADMIN : création automatique après validation du sujet
+                        .requestMatchers(HttpMethod.POST, "/api/encadrements/auto-principal/**")
                         .hasRole("ADMINISTRATEUR")
 
+                        // ADMIN : ajouter un encadreur secondaire
                         .requestMatchers(HttpMethod.POST, "/api/encadrements/secondaire")
                         .hasRole("ADMINISTRATEUR")
 
+                        // ADMIN : changer l'état d'un encadrement
                         .requestMatchers(HttpMethod.PUT, "/api/encadrements/*/terminer")
                         .hasRole("ADMINISTRATEUR")
 
                         .requestMatchers(HttpMethod.PUT, "/api/encadrements/*/suspendre")
                         .hasRole("ADMINISTRATEUR")
 
-                        .requestMatchers(HttpMethod.DELETE, "/api/encadrements/*")
+                        .requestMatchers(HttpMethod.PUT, "/api/encadrements/*/reprendre")
                         .hasRole("ADMINISTRATEUR")
+
+                        // ADMIN : suppression
                         .requestMatchers(HttpMethod.DELETE, "/api/encadrements/*")
                         .hasRole("ADMINISTRATEUR")
 
-                        // ENSEIGNANT
-                        .requestMatchers(HttpMethod.POST, "/api/encadrements/*/suivis")
-                        .hasRole("ENSEIGNANT")
-
-                        // ADMIN + ENSEIGNANT + ETUDIANT
+                        // Consultation pour tous les rôles connectés
                         .requestMatchers(HttpMethod.GET, "/api/encadrements/**")
                         .hasAnyRole("ADMINISTRATEUR", "ENSEIGNANT", "ETUDIANT")
 
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(
+                        jwtAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                );
 
         return http.build();
     }

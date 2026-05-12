@@ -20,7 +20,11 @@ public class SujetClient {
     public SujetResponse getSujet(Long id, String token) {
         try {
             HttpHeaders headers = new HttpHeaders();
-            headers.setBearerAuth(token);
+
+            if (token != null && !token.isBlank()) {
+                headers.setBearerAuth(token);
+            }
+
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
             ResponseEntity<SujetResponse> response = restTemplate.exchange(
@@ -30,7 +34,12 @@ public class SujetClient {
                     SujetResponse.class
             );
 
+            if (response.getBody() == null) {
+                throw new BadRequestException("Sujet introuvable");
+            }
+
             return response.getBody();
+
         } catch (Exception e) {
             throw new BadRequestException("Impossible de récupérer le sujet : " + id);
         }
