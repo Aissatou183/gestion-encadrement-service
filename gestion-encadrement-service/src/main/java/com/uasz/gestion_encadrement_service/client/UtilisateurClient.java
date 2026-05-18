@@ -8,6 +8,7 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 @Component
@@ -20,7 +21,9 @@ public class UtilisateurClient {
     private String utilisateurServiceUrl;
 
     public UtilisateurResponse getUtilisateur(Long id, String token) {
+
         try {
+
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
 
@@ -30,39 +33,88 @@ public class UtilisateurClient {
 
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
-            ResponseEntity<UtilisateurResponse> response = restTemplate.exchange(
-                    utilisateurServiceUrl + "/utilisateurs/" + id,
-                    HttpMethod.GET,
-                    entity,
-                    UtilisateurResponse.class
-            );
+            ResponseEntity<UtilisateurResponse> response =
+                    restTemplate.exchange(
+                            utilisateurServiceUrl + "/utilisateurs/" + id,
+                            HttpMethod.GET,
+                            entity,
+                            UtilisateurResponse.class
+                    );
 
-            if (response.getBody() == null) {
-                throw new BadRequestException("Utilisateur introuvable");
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new BadRequestException(
+                        "Erreur lors de la récupération de l'utilisateur"
+                );
             }
 
-            return response.getBody();
+            UtilisateurResponse body = response.getBody();
 
-        } catch (HttpClientErrorException e) {
+            if (body == null) {
+                throw new BadRequestException(
+                        "Utilisateur introuvable"
+                );
+            }
+
+            return body;
+
+        }
+
+        catch (HttpClientErrorException.Forbidden e) {
+
             e.printStackTrace();
+
             throw new BadRequestException(
-                    "Erreur client lors de la récupération de l'utilisateur "
-                            + id + " : " + e.getStatusCode()
-                            + " - " + e.getResponseBodyAsString()
+                    "Accès refusé au service utilisateur (403 Forbidden)"
             );
+        }
 
-        } catch (HttpServerErrorException e) {
+        catch (HttpClientErrorException.NotFound e) {
+
             e.printStackTrace();
+
             throw new BadRequestException(
-                    "Erreur serveur du service utilisateur pour l'utilisateur "
-                            + id + " : " + e.getStatusCode()
-                            + " - " + e.getResponseBodyAsString()
+                    "Utilisateur introuvable avec l'id : " + id
             );
+        }
 
-        } catch (Exception e) {
+        catch (HttpClientErrorException e) {
+
             e.printStackTrace();
+
             throw new BadRequestException(
-                    "Impossible de récupérer l'utilisateur " + id + " : " + e.getMessage()
+                    "Erreur client du service utilisateur : "
+                            + e.getStatusCode()
+                            + " - "
+                            + e.getResponseBodyAsString()
+            );
+        }
+
+        catch (HttpServerErrorException e) {
+
+            e.printStackTrace();
+
+            throw new BadRequestException(
+                    "Erreur interne du service utilisateur : "
+                            + e.getStatusCode()
+            );
+        }
+
+        catch (ResourceAccessException e) {
+
+            e.printStackTrace();
+
+            throw new BadRequestException(
+                    "Impossible de contacter le service utilisateur"
+            );
+        }
+
+        catch (Exception e) {
+
+            e.printStackTrace();
+
+            throw new BadRequestException(
+                    "Erreur lors de la récupération de l'utilisateur : "
+                            + e.getMessage()
             );
         }
     }

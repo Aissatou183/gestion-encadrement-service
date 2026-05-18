@@ -14,7 +14,17 @@ import java.time.LocalDateTime;
 @Table(
         name = "encadrements",
         uniqueConstraints = {
-                @UniqueConstraint(columnNames = {"sujetId", "enseignantId"})
+                @UniqueConstraint(
+                        name = "uk_sujet_enseignant",
+                        columnNames = {"sujetId", "enseignantId"}
+                )
+        },
+        indexes = {
+                @Index(name = "idx_encadrement_sujet", columnList = "sujetId"),
+                @Index(name = "idx_encadrement_etudiant", columnList = "etudiantId"),
+                @Index(name = "idx_encadrement_enseignant", columnList = "enseignantId"),
+                @Index(name = "idx_encadrement_statut", columnList = "statut"),
+                @Index(name = "idx_encadrement_type", columnList = "typeEncadreur")
         }
 )
 public class Encadrement {
@@ -26,13 +36,13 @@ public class Encadrement {
     @Column(nullable = false)
     private Long sujetId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 255)
     private String sujetTitre;
 
     @Column(nullable = false)
     private Long etudiantId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 180)
     private String etudiantNomComplet;
 
     @Column(nullable = false, length = 30)
@@ -41,9 +51,10 @@ public class Encadrement {
     @Column(nullable = false)
     private Long enseignantId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 180)
     private String enseignantNomComplet;
 
+    @Column(length = 120)
     private String enseignantSpecialite;
 
     @Enumerated(EnumType.STRING)
@@ -59,26 +70,44 @@ public class Encadrement {
 
     private LocalDateTime dateFin;
 
+    @Column(nullable = false)
     private LocalDateTime dateCreation;
 
+    @Column(nullable = false)
     private LocalDateTime dateModification;
 
     @PrePersist
     public void prePersist() {
-        this.dateCreation = LocalDateTime.now();
-        this.dateModification = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
 
-        if (this.dateAffectation == null) {
-            this.dateAffectation = LocalDateTime.now();
-        }
-
-        if (this.statut == null) {
-            this.statut = StatutEncadrement.ACTIF;
-        }
+        if (dateCreation == null) dateCreation = now;
+        if (dateModification == null) dateModification = now;
+        if (dateAffectation == null) dateAffectation = now;
+        if (statut == null) statut = StatutEncadrement.ACTIF;
     }
 
     @PreUpdate
     public void preUpdate() {
-        this.dateModification = LocalDateTime.now();
+        dateModification = LocalDateTime.now();
+    }
+
+    public boolean estPrincipal() {
+        return TypeEncadreur.PRINCIPAL.equals(typeEncadreur);
+    }
+
+    public boolean estSecondaire() {
+        return TypeEncadreur.SECONDAIRE.equals(typeEncadreur);
+    }
+
+    public boolean estActif() {
+        return StatutEncadrement.ACTIF.equals(statut);
+    }
+
+    public boolean estSuspendu() {
+        return StatutEncadrement.SUSPENDU.equals(statut);
+    }
+
+    public boolean estTermine() {
+        return StatutEncadrement.TERMINE.equals(statut);
     }
 }

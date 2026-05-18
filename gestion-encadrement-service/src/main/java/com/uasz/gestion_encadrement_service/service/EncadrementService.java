@@ -9,12 +9,14 @@ import com.uasz.gestion_encadrement_service.repository.EncadrementRepository;
 import com.uasz.gestion_encadrement_service.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class EncadrementService {
 
     private final EncadrementRepository encadrementRepository;
@@ -23,32 +25,60 @@ public class EncadrementService {
     private final JwtService jwtService;
 
     public EncadrementResponse creerEncadrementPrincipalAutomatique(Long sujetId, String token) {
+
         SujetResponse sujet = sujetClient.getSujet(sujetId, token);
 
         verifierSujetValideEtChoisi(sujet);
 
-        if (encadrementRepository.existsBySujetIdAndTypeEncadreur(sujetId, TypeEncadreur.PRINCIPAL)) {
-            throw new BadRequestException("Ce sujet possède déjà un encadreur principal");
+        if (encadrementRepository.existsBySujetIdAndTypeEncadreur(
+                sujetId,
+                TypeEncadreur.PRINCIPAL
+        )) {
+            throw new BadRequestException(
+                    "Ce sujet possède déjà un encadreur principal."
+            );
         }
 
-        Long enseignantPrincipalId = sujet.getEnseignantId();
+        if (encadrementRepository.existsByEtudiantIdAndStatut(
+                sujet.getEtudiantId(),
+                StatutEncadrement.ACTIF
+        )) {
+            throw new BadRequestException(
+                    "Cet étudiant possède déjà un projet actif."
+            );
+        }
 
-        UtilisateurResponse enseignant = utilisateurClient.getUtilisateur(enseignantPrincipalId, token);
+        UtilisateurResponse enseignant =
+                utilisateurClient.getUtilisateur(
+                        sujet.getEnseignantId(),
+                        token
+                );
 
         verifierEnseignant(enseignant);
         verifierLimiteProjets(enseignant);
 
-        Encadrement encadrement = construireEncadrement(
-                sujet,
-                enseignant,
-                TypeEncadreur.PRINCIPAL
-        );
+        Encadrement encadrement =
+                construireEncadrement(
+                        sujet,
+                        enseignant,
+                        TypeEncadreur.PRINCIPAL
+                );
 
-        return toResponse(encadrementRepository.save(encadrement));
+        return toResponse(
+                encadrementRepository.save(encadrement)
+        );
     }
 
-    public EncadrementResponse ajouterEncadreurSecondaire(AffectationSecondaireRequest request, String token) {
-        SujetResponse sujet = sujetClient.getSujet(request.getSujetId(), token);
+    public EncadrementResponse ajouterEncadreurSecondaire(
+            AffectationSecondaireRequest request,
+            String token
+    ) {
+
+        SujetResponse sujet =
+                sujetClient.getSujet(
+                        request.getSujetId(),
+                        token
+                );
 
         verifierSujetValideEtChoisi(sujet);
 
@@ -56,37 +86,60 @@ public class EncadrementService {
                 request.getSujetId(),
                 TypeEncadreur.PRINCIPAL
         )) {
-            throw new BadRequestException("Il faut d'abord créer l'encadreur principal automatique");
+            throw new BadRequestException(
+                    "Il faut d'abord créer l'encadreur principal."
+            );
+        }
+
+        long nombreSecondaires =
+                encadrementRepository.countBySujetIdAndTypeEncadreur(
+                        request.getSujetId(),
+                        TypeEncadreur.SECONDAIRE
+                );
+
+        if (nombreSecondaires >= 3) {
+            throw new BadRequestException(
+                    "Un projet ne peut pas avoir plus de 3 encadreurs secondaires."
+            );
         }
 
         if (request.getEnseignantSecondaireId().equals(sujet.getEnseignantId())) {
-            throw new BadRequestException("L'encadreur secondaire doit être différent de l'encadreur principal");
+            throw new BadRequestException(
+                    "L'encadreur secondaire doit être différent de l'encadreur principal."
+            );
         }
 
         if (encadrementRepository.existsBySujetIdAndEnseignantId(
                 request.getSujetId(),
                 request.getEnseignantSecondaireId()
         )) {
-            throw new BadRequestException("Cet enseignant encadre déjà ce sujet");
+            throw new BadRequestException(
+                    "Cet enseignant encadre déjà ce projet."
+            );
         }
 
-        UtilisateurResponse enseignant = utilisateurClient.getUtilisateur(
-                request.getEnseignantSecondaireId(),
-                token
-        );
+        UtilisateurResponse enseignant =
+                utilisateurClient.getUtilisateur(
+                        request.getEnseignantSecondaireId(),
+                        token
+                );
 
         verifierEnseignant(enseignant);
         verifierLimiteProjets(enseignant);
 
-        Encadrement encadrement = construireEncadrement(
-                sujet,
-                enseignant,
-                TypeEncadreur.SECONDAIRE
-        );
+        Encadrement encadrement =
+                construireEncadrement(
+                        sujet,
+                        enseignant,
+                        TypeEncadreur.SECONDAIRE
+                );
 
-        return toResponse(encadrementRepository.save(encadrement));
+        return toResponse(
+                encadrementRepository.save(encadrement)
+        );
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> listerTous() {
         return encadrementRepository.findAll()
                 .stream()
@@ -94,6 +147,7 @@ public class EncadrementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> listerActifs() {
         return encadrementRepository.findByStatut(StatutEncadrement.ACTIF)
                 .stream()
@@ -101,6 +155,7 @@ public class EncadrementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> listerParSujet(Long sujetId) {
         return encadrementRepository.findBySujetId(sujetId)
                 .stream()
@@ -108,6 +163,7 @@ public class EncadrementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> listerParEnseignant(Long enseignantId) {
         return encadrementRepository.findByEnseignantId(enseignantId)
                 .stream()
@@ -115,6 +171,7 @@ public class EncadrementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> listerParEtudiant(Long etudiantId) {
         return encadrementRepository.findByEtudiantId(etudiantId)
                 .stream()
@@ -122,7 +179,9 @@ public class EncadrementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<EncadrementResponse> mesEncadrements(String token) {
+
         Long userId = jwtService.extractUserId(token);
         String role = normaliserRole(jwtService.extractRole(token));
 
@@ -137,18 +196,23 @@ public class EncadrementService {
         return listerTous();
     }
 
+    @Transactional(readOnly = true)
     public EncadrementResponse trouverParId(Long id) {
         return encadrementRepository.findById(id)
                 .map(this::toResponse)
-                .orElseThrow(() -> new BadRequestException("Encadrement introuvable"));
+                .orElseThrow(() ->
+                        new BadRequestException("Encadrement introuvable.")
+                );
     }
 
     public EncadrementResponse terminer(Long id) {
-        Encadrement encadrement = encadrementRepository.findById(id)
-                .orElseThrow(() -> new BadRequestException("Encadrement introuvable"));
+
+        Encadrement encadrement = get(id);
 
         if (encadrement.getStatut() == StatutEncadrement.TERMINE) {
-            throw new BadRequestException("Cet encadrement est déjà terminé");
+            throw new BadRequestException(
+                    "Cet encadrement est déjà terminé."
+            );
         }
 
         encadrement.setStatut(StatutEncadrement.TERMINE);
@@ -158,15 +222,19 @@ public class EncadrementService {
     }
 
     public EncadrementResponse suspendre(Long id) {
-        Encadrement encadrement = encadrementRepository.findById(id)
-                .orElseThrow(() -> new BadRequestException("Encadrement introuvable"));
+
+        Encadrement encadrement = get(id);
 
         if (encadrement.getStatut() == StatutEncadrement.TERMINE) {
-            throw new BadRequestException("Impossible de suspendre un encadrement terminé");
+            throw new BadRequestException(
+                    "Impossible de suspendre un encadrement terminé."
+            );
         }
 
         if (encadrement.getStatut() == StatutEncadrement.SUSPENDU) {
-            throw new BadRequestException("Cet encadrement est déjà suspendu");
+            throw new BadRequestException(
+                    "Cet encadrement est déjà suspendu."
+            );
         }
 
         encadrement.setStatut(StatutEncadrement.SUSPENDU);
@@ -175,11 +243,19 @@ public class EncadrementService {
     }
 
     public EncadrementResponse reprendre(Long id) {
-        Encadrement encadrement = encadrementRepository.findById(id)
-                .orElseThrow(() -> new BadRequestException("Encadrement introuvable"));
+
+        Encadrement encadrement = get(id);
+
+        if (encadrement.getStatut() == StatutEncadrement.TERMINE) {
+            throw new BadRequestException(
+                    "Impossible de reprendre un encadrement terminé."
+            );
+        }
 
         if (encadrement.getStatut() != StatutEncadrement.SUSPENDU) {
-            throw new BadRequestException("Seul un encadrement suspendu peut être repris");
+            throw new BadRequestException(
+                    "Seul un encadrement suspendu peut être repris."
+            );
         }
 
         encadrement.setStatut(StatutEncadrement.ACTIF);
@@ -189,58 +265,77 @@ public class EncadrementService {
     }
 
     public void supprimer(Long id) {
-        if (!encadrementRepository.existsById(id)) {
-            throw new BadRequestException("Encadrement introuvable");
+
+        Encadrement encadrement = get(id);
+
+        if (encadrement.getStatut() == StatutEncadrement.ACTIF) {
+            throw new BadRequestException(
+                    "Impossible de supprimer un encadrement actif."
+            );
         }
 
-        encadrementRepository.deleteById(id);
+        encadrementRepository.delete(encadrement);
     }
 
     private void verifierSujetValideEtChoisi(SujetResponse sujet) {
+
         if (sujet == null) {
-            throw new BadRequestException("Sujet introuvable");
+            throw new BadRequestException("Sujet introuvable.");
         }
 
         if (sujet.getStatut() == null ||
                 !"VALIDE".equalsIgnoreCase(sujet.getStatut().trim())) {
-            throw new BadRequestException("Seul un sujet validé peut recevoir un encadrement");
+            throw new BadRequestException(
+                    "Seul un sujet validé peut recevoir un encadrement."
+            );
         }
 
         if (sujet.getEtudiantId() == null) {
-            throw new BadRequestException("Le sujet doit être choisi par un étudiant");
+            throw new BadRequestException(
+                    "Le sujet doit être choisi par un étudiant."
+            );
         }
 
         if (sujet.getEnseignantId() == null) {
-            throw new BadRequestException("Le sujet doit avoir un enseignant proposant");
+            throw new BadRequestException(
+                    "Le sujet doit avoir un enseignant proposant."
+            );
         }
     }
 
     private void verifierEnseignant(UtilisateurResponse enseignant) {
+
         if (enseignant == null || enseignant.getRole() == null) {
-            throw new BadRequestException("Utilisateur introuvable");
+            throw new BadRequestException("Utilisateur introuvable.");
         }
 
         String role = normaliserRole(enseignant.getRole());
 
         if (!"ENSEIGNANT".equals(role)) {
-            throw new BadRequestException("L'utilisateur choisi n'est pas un enseignant");
+            throw new BadRequestException(
+                    "L'utilisateur choisi n'est pas un enseignant."
+            );
         }
     }
 
     private void verifierLimiteProjets(UtilisateurResponse enseignant) {
+
         Integer max = enseignant.getNombreMaxProjets();
 
         if (max == null || max <= 0) {
-            max = 1;
+            max = Integer.MAX_VALUE;
         }
 
-        long actifs = encadrementRepository.countByEnseignantIdAndStatut(
-                enseignant.getId(),
-                StatutEncadrement.ACTIF
-        );
+        long actifs =
+                encadrementRepository.countByEnseignantIdAndStatut(
+                        enseignant.getId(),
+                        StatutEncadrement.ACTIF
+                );
 
         if (actifs >= max) {
-            throw new BadRequestException("Cet enseignant a atteint son nombre maximum de projets");
+            throw new BadRequestException(
+                    "Cet enseignant a atteint son nombre maximum de projets."
+            );
         }
     }
 
@@ -249,22 +344,27 @@ public class EncadrementService {
             UtilisateurResponse enseignant,
             TypeEncadreur type
     ) {
+
         return Encadrement.builder()
                 .sujetId(sujet.getId())
                 .sujetTitre(sujet.getTitre())
-
                 .etudiantId(sujet.getEtudiantId())
                 .etudiantNomComplet(sujet.getEtudiantNomComplet())
                 .etudiantNiveau(sujet.getNiveau())
-
                 .enseignantId(enseignant.getId())
                 .enseignantNomComplet(enseignant.nomComplet())
                 .enseignantSpecialite(enseignant.getSpecialite())
-
                 .typeEncadreur(type)
                 .statut(StatutEncadrement.ACTIF)
                 .dateAffectation(LocalDateTime.now())
                 .build();
+    }
+
+    private Encadrement get(Long id) {
+        return encadrementRepository.findById(id)
+                .orElseThrow(() ->
+                        new BadRequestException("Encadrement introuvable.")
+                );
     }
 
     private String normaliserRole(String role) {
@@ -272,30 +372,27 @@ public class EncadrementService {
             return "";
         }
 
-        return role.replace("ROLE_", "").trim().toUpperCase();
+        return role.replace("ROLE_", "")
+                .trim()
+                .toUpperCase();
     }
 
     private EncadrementResponse toResponse(Encadrement e) {
+
         return EncadrementResponse.builder()
                 .id(e.getId())
-
                 .sujetId(e.getSujetId())
                 .sujetTitre(e.getSujetTitre())
-
                 .etudiantId(e.getEtudiantId())
                 .etudiantNomComplet(e.getEtudiantNomComplet())
                 .etudiantNiveau(e.getEtudiantNiveau())
-
                 .enseignantId(e.getEnseignantId())
                 .enseignantNomComplet(e.getEnseignantNomComplet())
                 .enseignantSpecialite(e.getEnseignantSpecialite())
-
                 .typeEncadreur(e.getTypeEncadreur())
                 .statut(e.getStatut())
-
                 .dateAffectation(e.getDateAffectation())
                 .dateFin(e.getDateFin())
-
                 .build();
     }
 }
